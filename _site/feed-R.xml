@@ -10,7 +10,471 @@
 <atom:link href="https://fromthebottomoftheheap.net/feed-R.xml" rel="self" type="application/rss+xml"/>
 <description>My website and blog: research on lakes, past and present</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Thu, 26 Nov 2026 23:00:00 GMT</lastBuildDate>
+<lastBuildDate>Mon, 07 Dec 2026 23:00:00 GMT</lastBuildDate>
+<item>
+  <title>Updating posterior sampling code for gratia 0.12.1</title>
+  <dc:creator>Gavin Simpson</dc:creator>
+  <link>https://fromthebottomoftheheap.net/2026/12/08/gratia-sampling-migration/</link>
+  <description><![CDATA[
+
+
+
+
+
+<div class="no-row-height column-margin column-container"></div><p>gratia 0.12.1 gives the posterior sampling functions a more consistent set of arguments. This post shows how to update scripts that use the old argument names.</p>
+<p>These are the calls to check when updating your R scripts for gratia 0.12.1.</p>
+<ul>
+<li><code>post_draws()</code></li>
+<li><code>smooth_samples()</code></li>
+<li><code>derivative_samples()</code></li>
+<li><code>fitted_samples()</code></li>
+<li><code>posterior_samples()</code></li>
+<li><code>predicted_samples()</code></li>
+<li>The <code>add_*()</code> sampling helpers</li>
+</ul>
+<p>When generating draws, supply <code>n_draws</code> explicitly to set the total number to retain. Use <code>n_grid</code> to set the resolution of the automatic grid in smooth and derivative sampling.</p>
+<p>To illustrate the changes, we’ll fit a simple GAM that models fuel economy (<code>mpg</code>) as a smooth function of car weight (<code>wt</code>).</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">library</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"mgcv"</span>)</span>
+<span id="cb1-2"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">library</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"gratia"</span>)</span>
+<span id="cb1-3"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">library</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"dplyr"</span>)</span>
+<span id="cb1-4"></span>
+<span id="cb1-5">fit <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">gam</span>(</span>
+<span id="cb1-6">  mpg <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">~</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">s</span>(wt, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">k =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">6</span>),</span>
+<span id="cb1-7">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">data =</span> mtcars,</span>
+<span id="cb1-8">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">method =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"REML"</span></span>
+<span id="cb1-9">)</span></code></pre></div></div>
+</div>
+<section id="separate-draws-from-evaluation-points" class="level2">
+<h2 data-anchor-id="separate-draws-from-evaluation-points">Separate draws from evaluation points</h2>
+<p>Before gratia 0.12.1, you could use the following call to draw derivatives at 100 values of <code>wt</code>.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1">fit <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb2-2">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">derivative_samples</span>(</span>
+<span id="cb2-3">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">focal =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"wt"</span>,</span>
+<span id="cb2-4">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span>,</span>
+<span id="cb2-5">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n_sim =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">400</span>,</span>
+<span id="cb2-6">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">seed =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">42</span></span>
+<span id="cb2-7">  )</span></code></pre></div></div>
+</div>
+<p>With the new interface, the same request looks like this.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1">deriv <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> fit <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb3-2">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">derivative_samples</span>(</span>
+<span id="cb3-3">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">focal =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"wt"</span>,</span>
+<span id="cb3-4">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n_grid =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span>,</span>
+<span id="cb3-5">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n_draws =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">400</span>,</span>
+<span id="cb3-6">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">seed =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">42</span></span>
+<span id="cb3-7">  )</span>
+<span id="cb3-8">deriv</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 40,000 × 5
+    .row .focal .draw .derivative    wt
+   &lt;int&gt; &lt;chr&gt;  &lt;int&gt;       &lt;dbl&gt; &lt;dbl&gt;
+ 1     1 wt         1       -8.18  1.51
+ 2     2 wt         1       -8.18  1.55
+ 3     3 wt         1       -8.17  1.59
+ 4     4 wt         1       -8.17  1.63
+ 5     5 wt         1       -8.15  1.67
+ 6     6 wt         1       -8.14  1.71
+ 7     7 wt         1       -8.12  1.75
+ 8     8 wt         1       -8.09  1.79
+ 9     9 wt         1       -8.06  1.83
+10    10 wt         1       -8.03  1.87
+# ℹ 39,990 more rows</code></pre>
+</div>
+</div>
+<p>Each coefficient draw gives a derivative at every point on the grid. To sample the smooth itself at the same weights, use <code>smooth_samples()</code>. Here’s how that call looked before 0.12.1.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1">fit <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb5-2">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">smooth_samples</span>(</span>
+<span id="cb5-3">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">select =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"s(wt)"</span>,</span>
+<span id="cb5-4">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">400</span>,</span>
+<span id="cb5-5">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n_vals =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span></span>
+<span id="cb5-6">  )</span></code></pre></div></div>
+</div>
+<p>I developed these functions <em>ad hoc</em> over several years and didn’t always choose consistent argument names.</p>
+<p>Here’s how to request the same draw count and grid in 0.12.1.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1">smooth_grid <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> fit <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb6-2">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">smooth_samples</span>(</span>
+<span id="cb6-3">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">select =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"s(wt)"</span>,</span>
+<span id="cb6-4">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n_draws =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">400</span>,</span>
+<span id="cb6-5">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n_grid =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span>,</span>
+<span id="cb6-6">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">seed =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">42</span></span>
+<span id="cb6-7">  )</span>
+<span id="cb6-8">smooth_grid</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 40,000 × 8
+   .smooth .term .type .by    .row .draw .value    wt
+   &lt;chr&gt;   &lt;chr&gt; &lt;chr&gt; &lt;chr&gt; &lt;int&gt; &lt;int&gt;  &lt;dbl&gt; &lt;dbl&gt;
+ 1 s(wt)   s(wt) TPRS  &lt;NA&gt;      1     1   12.1  1.51
+ 2 s(wt)   s(wt) TPRS  &lt;NA&gt;      1     2   12.7  1.51
+ 3 s(wt)   s(wt) TPRS  &lt;NA&gt;      1     3   10.9  1.51
+ 4 s(wt)   s(wt) TPRS  &lt;NA&gt;      1     4   11.9  1.51
+ 5 s(wt)   s(wt) TPRS  &lt;NA&gt;      1     5   10.2  1.51
+ 6 s(wt)   s(wt) TPRS  &lt;NA&gt;      1     6   10.6  1.51
+ 7 s(wt)   s(wt) TPRS  &lt;NA&gt;      1     7   11.9  1.51
+ 8 s(wt)   s(wt) TPRS  &lt;NA&gt;      1     8   11.6  1.51
+ 9 s(wt)   s(wt) TPRS  &lt;NA&gt;      1     9   12.7  1.51
+10 s(wt)   s(wt) TPRS  &lt;NA&gt;      1    10   13.2  1.51
+# ℹ 39,990 more rows</code></pre>
+</div>
+</div>
+<p>In the old calls, <code>n</code> set the number of grid points in <code>derivative_samples()</code> and the number of draws in <code>smooth_samples()</code>. Both calls now use <code>n_grid = 100</code> for the grid points and <code>n_draws = 400</code> for the draws.</p>
+<p>The default grid resolution is 200 for both functions. If your old derivative call relied on the default of 100, set <code>n_grid = 100</code> explicitly. For exact locations, pass a data frame in <code>data</code>. Fitted and response sampling use the fitting rows when <code>data</code> is omitted.</p>
+<p>The sampling arguments must be named. You can still pass the model (<code>fit</code>) by position. The old argument names now raise migration errors that point to the replacements below.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Old argument</th>
+<th>Use in 0.12.1</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>n_sim</code> in derivative sampling, or <code>n</code> for draw counts elsewhere</td>
+<td><code>n_draws</code></td>
+</tr>
+<tr class="even">
+<td><code>n</code> in derivative sampling, or <code>n_vals</code> in smooth sampling</td>
+<td><code>n_grid</code></td>
+</tr>
+<tr class="odd">
+<td><code>term</code> in smooth sampling</td>
+<td><code>select</code></td>
+</tr>
+<tr class="even">
+<td><code>object</code> in derivative sampling</td>
+<td><code>model</code></td>
+</tr>
+<tr class="odd">
+<td><code>object</code> in the <code>add_*()</code> sampling helpers</td>
+<td><code>data</code></td>
+</tr>
+<tr class="even">
+<td><code>freq</code> and <code>newdata</code></td>
+<td><code>frequentist</code> and <code>data</code>, respectively</td>
+</tr>
+<tr class="odd">
+<td><code>ncores</code></td>
+<td><code>n_threads</code> for the default Gaussian sampler or <code>n_cores</code> for concurrent Metropolis–Hastings chains</td>
+</tr>
+<tr class="even">
+<td><code>n_cores</code> in Gaussian sampling</td>
+<td><code>n_threads</code></td>
+</tr>
+</tbody>
+</table>
+<p>Passing arguments that don’t apply to the selected sampler now raises an error.</p>
+</section>
+<section id="reusing-the-same-draws-for-several-calculations" class="level2">
+<h2 data-anchor-id="reusing-the-same-draws-for-several-calculations">Reusing the same draws for several calculations</h2>
+<p>Suppose you want draws of both the smooth effect and expected fuel economy at the same weights. You can use <code>post_draws()</code> to generate the coefficient draws once. Using the same row of the coefficient matrix for both calculations preserves the relationship between the two quantities within each draw.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1">weights <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">data.frame</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">wt =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">4</span>))</span>
+<span id="cb8-2">coef_draws <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">post_draws</span>(</span>
+<span id="cb8-3">  fit,</span>
+<span id="cb8-4">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n_draws =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">400</span>,</span>
+<span id="cb8-5">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">seed =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">42</span></span>
+<span id="cb8-6">)</span>
+<span id="cb8-7"></span>
+<span id="cb8-8">smooth <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> fit <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb8-9">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">smooth_samples</span>(</span>
+<span id="cb8-10">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">select =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"s(wt)"</span>,</span>
+<span id="cb8-11">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">data =</span> weights,</span>
+<span id="cb8-12">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">method =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"user"</span>,</span>
+<span id="cb8-13">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">draws =</span> coef_draws</span>
+<span id="cb8-14">  )</span>
+<span id="cb8-15"></span>
+<span id="cb8-16">expected <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> fit <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb8-17">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">fitted_samples</span>(</span>
+<span id="cb8-18">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">data =</span> weights,</span>
+<span id="cb8-19">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">quantity =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"expectation"</span>,</span>
+<span id="cb8-20">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">method =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"user"</span>,</span>
+<span id="cb8-21">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">draws =</span> coef_draws</span>
+<span id="cb8-22">  )</span></code></pre></div></div>
+</div>
+<p>Both calls reuse the 400 draws in <code>coef_draws</code>, so we only need to set <code>n_draws</code> in <code>post_draws()</code>.</p>
+<p>The new <code>quantity</code> argument lets us ask for draws of <em>expected</em> fuel economy. By default, <code>fitted_samples()</code> now returns draws of the <em>distribution parameters</em> with predictors in the model. This distinction matters especially for location–scale–shape models, which can have predictors for several parameters. For simulated <em>observations</em> that include response variation, use <code>posterior_samples()</code>.</p>
+</section>
+<section id="run-metropolishastings-chains-in-parallel" class="level2">
+<h2 data-anchor-id="run-metropolishastings-chains-in-parallel">Run Metropolis–Hastings chains in parallel</h2>
+<p>The <code>post_draws()</code> call above uses the default Gaussian sampler. <code>n_threads</code> controls threading in that sampler and defaults to one.</p>
+<p>With Metropolis–Hastings (MH), <code>chains</code> sets the number of separate chains, each with its own burn-in. <code>n_draws</code> is still the total retained across all chains and must be divisible by <code>chains</code>. By default, <code>n_cores = 1</code> runs the chains in sequence. Set <code>n_cores = 4</code> to run up to four chains at once.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1">mh_draws <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> fit <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb9-2">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">post_draws</span>(</span>
+<span id="cb9-3">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">method =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"mh"</span>,</span>
+<span id="cb9-4">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n_draws =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">400</span>,</span>
+<span id="cb9-5">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">chains =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">4</span>,</span>
+<span id="cb9-6">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">n_cores =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">4</span>,</span>
+<span id="cb9-7">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">seed =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">42</span></span>
+<span id="cb9-8">  )</span></code></pre></div></div>
+</div>
+<p>We can reuse these coefficient draws to compute the expected response at the same three weights and count how many draws came from each chain.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1">fit <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb10-2">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">fitted_samples</span>(</span>
+<span id="cb10-3">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">data =</span> weights,</span>
+<span id="cb10-4">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">quantity =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"expectation"</span>,</span>
+<span id="cb10-5">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">method =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"user"</span>,</span>
+<span id="cb10-6">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">draws =</span> mh_draws</span>
+<span id="cb10-7">  ) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb10-8">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">distinct</span>(.chain, .draw) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb10-9">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">count</span>(.chain, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">name =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"n_draws"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 4 × 2
+  .chain n_draws
+   &lt;int&gt;   &lt;int&gt;
+1      1     100
+2      2     100
+3      3     100
+4      4     100</code></pre>
+</div>
+</div>
+<p>Each draw appears once per weight. <code>distinct()</code> keeps one row per draw, so the count shows 100 draws in each of the four chains.</p>
+<p>Parallel MH sampling requires the {mirai} package 📦. For a small model like this one, starting the workers can take longer than running the chains in sequence. With the same seed and MH backend, running the chains in sequence or in parallel gives the same retained draws.</p>
+<p>gratia’s <a href="https://gavinsimpson.github.io/gratia/articles/sampling-migration.html">sampling migration guide</a> has more examples, including how to update likelihood, LOO, and predictive check calls.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>R</category>
+  <guid>https://fromthebottomoftheheap.net/2026/12/08/gratia-sampling-migration/</guid>
+  <pubDate>Mon, 07 Dec 2026 23:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Customising gratia plots with ggplot2 themes</title>
   <dc:creator>Gavin Simpson</dc:creator>
@@ -29542,57 +30006,6 @@ Swan, J. M. A. (1970). An examination of some ordination problems by use of simu
   <category>R</category>
   <guid>https://fromthebottomoftheheap.net/2013/12/17/permute-0.8-0-released/</guid>
   <pubDate>Tue, 17 Dec 2013 11:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>New version of analogue on CRAN</title>
-  <dc:creator>Gavin Simpson</dc:creator>
-  <link>https://fromthebottomoftheheap.net/2013/12/14/analogue-0.12-0-released/</link>
-  <description><![CDATA[
-
-
-
-
-
-<div class="no-row-height column-margin column-container"><div class="post-taxonomy">
-<section id="posted-in" class="level4">
-<h4 data-anchor-id="posted-in">Posted in</h4>
-<p><a href="https://fromthebottomoftheheap.net/category/r/" class="badge text-bg-warning">R</a></p>
-</section>
-<section id="tagged" class="level4">
-<h4 data-anchor-id="tagged">Tagged</h4>
-<p><a href="https://fromthebottomoftheheap.net/tag/analogue/" class="badge text-bg-dark">analogue</a> <a href="https://fromthebottomoftheheap.net/tag/r/" class="badge text-bg-dark">R</a> <a href="https://fromthebottomoftheheap.net/tag/package/" class="badge text-bg-dark">package</a> <a href="https://fromthebottomoftheheap.net/tag/principal-curves/" class="badge text-bg-dark">principal curves</a> <a href="https://fromthebottomoftheheap.net/tag/logistic-regression/" class="badge text-bg-dark">logistic regression</a> <a href="https://fromthebottomoftheheap.net/tag/pcr/" class="badge text-bg-dark">pcr</a> <a href="https://fromthebottomoftheheap.net/tag/timetrack/" class="badge text-bg-dark">timetrack</a></p>
-</section>
-</div></div><p>It has been almost a year since the last release of the <strong>analogue</strong> package. At lot has happened in the intervening period and although I’ve been busy with a new job in a new country and coding on several other R packages, activity on analogue has also progressed a pace. As the version 0.12-0 of the package hits a CRAN mirror near you, I thought I’d outline the major changes in the packages, which range from <em>at long last</em> having dissimilarity matrices computed in fast C code to lots of new functionality that makes fitting principal curves and plotting and interpreting the results much easier, from a more robust way to determine the posterior probability that two samples are analogues to rounding out the fitting of calibration models using principal components regression with ecologically-meaningful transformations.</p>
-<section id="dissimilarity-matrices" class="level2">
-<h2 data-anchor-id="dissimilarity-matrices">Dissimilarity matrices</h2>
-<p>The original intent for the analogue package was for methods related to analogue matching, which at their heart involve computing dissimilarities between samples. Computing these pairwise-distances is quite time consuming, and even though I had a fairly efficient R-based implementation I always wanted to rewrite <code>distance()</code> to use fast C code. This has finally happened! The old behaviour can still be accessed via <code>oldDistance()</code> and as I have two implementations of the same functions I use both and compare results as part of new unit tests for the package. As far as the user is concerned, nothing has changed; the interface and arguments provided by <code>distance()</code> are the same as with previous versions. But the underlying code is now much quicker, especially for larger problems.</p>
-</section>
-<section id="principal-curves" class="level2">
-<h2 data-anchor-id="principal-curves">Principal curves</h2>
-<p>Fitting and working with principal curves, flexible smooth curves fitted in high dimensions, saw lots of additions and improvements in the period between the 0.10-0 and 0.12-0 releases. There are new methods for <code>lines()</code>, <code>points()</code>, <code>scores()</code> and <code>residuals()</code> which work with the output of <code>prcurve()</code>, and a nice 3D plotting function, <code>plot3d()</code>, courtesy of the <strong>rgl</strong> package. <del>Passive samples can now be handled through the provision of a <code>predict()</code> method.</del> Up to now, the only smoother that could be used to fit principal curves was a smoothing spline via <code>smooth.spline()</code>. With this release of analogue, <acronym title="Generalized Additive Models">GAMs</acronym> can be used instead. This allows for better handling of species data via say Poisson or logistic regression, just as you’d fit response curves to individual species. This functionality is provided via <code>gam()</code> from package <strong>mgcv</strong>.</p>
-<p>The object returned from <code>prcurve()</code> has also expanded to supply more useful information on the fit and to allow easier plotting of the curve. Now, each of the fitted smooth models is returned so that they can be inspected for individual species. In addition, the PCA space of the data is available as component <code>ordination</code> and the original species data is also returned.</p>
-</section>
-<section id="posterior-probability-of-analogue-ness" class="level2">
-<h2 data-anchor-id="posterior-probability-of-analogue-ness">Posterior probability of analogue-ness</h2>
-<p>analogue contains two functions to assess the degree to which samples are analogues of one another; <code>roc()</code> and <code>logitreg()</code>. <code>logitreg()</code> uses a logistic regression to model the posterior probability that two samples are analogues given their dissimilarity via a <code>glm()</code> fit. Such binomial models can suffer from several problems, especially separation, whereby at some value of the covariates perfect discrimination between the two values of the response is achieved. These models can also become biased if the relative proportions of 0s and 1s in the data is strongly skewed to one class or the other. Firth’s bias-reduced logistic regression is a useful alternative in such circumstances. With this release, <code>logitreg()</code> can fit bias-reduced logistic regression models by use of functions in the <strong>brglm</strong> package, as well as the standard GLM implemented in <code>glm()</code>.</p>
-</section>
-<section id="principal-component-regression" class="level2">
-<h2 data-anchor-id="principal-component-regression">Principal component regression</h2>
-<p>Principal component regression (PCR) is a linear calibration method, used in chemometrics, and a form of PCR was used by Imbrie &amp; Kipp in their original palaeoecological transfer function methodology. However, as it is a linear method it generally fails to adapt well to the often non-linear responses observed in species-environment data sets. In 2001 Pierre Legendre and Eugene Gallagher introduced the ecological world to the use of PCA on transformed data which <em>could</em> adequately model species data and being a simpler method it did not suffer from issues related to outliers or odd samples that plague <acronym title="Correspondence Analysis">CA</acronym>. Their method achieved this via transformations of data that, when ordinated using PCA and the implicit Euclidean distance, result in an ordination that preserved a distance function other than the Euclidean. For example, if a Hellinger transformation is used, the PCA of such transformed data results in the ordination reflecting the Hellinger distances between samples in the scale of the original data.</p>
-<p>The <code>pcr()</code> function in analogue extends this idea to principal component regression, and was added to the package in version 0.8-0. Version 0.12-0 completes the basic functionality required to use PCR with ecologically-meaningful transformations. The full range of cross-validation methods (<em>n</em> repeats of <em>k</em>-fold, leave-one-out, and bootstrap CV) are now included in the <code>crossval()</code> method. Predictions from new samples can now be produced using the <code>predict()</code> method and sample-specific errors derived using <em>n</em> repeats of <em>k</em>-fold, and bootstrap CV.</p>
-<p>A summary of the main changes is in the new <a href="http://cran.r-project.org/web/packages/analogue/news.html">NEWS</a> file, and a detailed list in the <a href="http://cran.r-project.org/web/packages/analogue/ChangeLog">ChangeLog</a>. I have a number of posts in development that will illustrate some of the above new functionality and methods, which will be posted over the next few weeks.</p>
-<p>You can get the new version of analogue now from <a href="http://cran.r-project.org/package=analogue">CRAN</a>.</p>
-<div class="post-navigation d-flex justify-content-between gap-3">
-<p><span><a href="https://fromthebottomoftheheap.net/2013/12/10/tri-council-oa-policy-consultation-response/">← Older: Draft Tri-Agency Open Access policy</a></span> <span class="text-end"><a href="https://fromthebottomoftheheap.net/2013/12/17/permute-0.8-0-released/">Newer: New version of permute on CRAN →</a></span></p>
-</div>
-
-
-</section>
-
- ]]></description>
-  <category>R</category>
-  <guid>https://fromthebottomoftheheap.net/2013/12/14/analogue-0.12-0-released/</guid>
-  <pubDate>Sat, 14 Dec 2013 11:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>

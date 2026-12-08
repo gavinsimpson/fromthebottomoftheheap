@@ -1,0 +1,246 @@
+---
+title: "Updating posterior sampling code for gratia 0.12.1"
+subtitle: "Draw counts, evaluation grids, and shared coefficient draws"
+author: Gavin Simpson
+date: 2026-12-08
+category: R
+categories: [R]
+tags: [gratia, GAM, R packages]
+description: >-
+  Update smooth, derivative, and fitted-value sampling calls to use the new named controls in gratia 0.12.1.
+comments:
+  giscus:
+    repo: gavinsimpson/fromthebottomoftheheap-comments
+    repo-id: R_kgDOUUVJuA
+    category: Blog comments
+    category-id: DIC_kwDOUUVJuM4DFRne
+    mapping: pathname
+    reactions-enabled: true
+    input-position: top
+    theme: preferred_color_scheme
+    language: en
+execute:
+  freeze: auto
+---
+
+::: {.column-margin .post-links}
+{{< include ../../../../includes/social-blogroll.qmd >}}
+:::
+
+gratia 0.12.1 gives the posterior sampling functions a more consistent set of
+arguments. This post shows how to update scripts that use the old argument
+names.
+
+These are the calls to check when updating your R scripts for gratia 0.12.1.
+
+* `post_draws()`
+* `smooth_samples()`
+* `derivative_samples()`
+* `fitted_samples()`
+* `posterior_samples()`
+* `predicted_samples()`
+* The `add_*()` sampling helpers
+
+When generating draws, supply `n_draws` explicitly to set the total number to
+retain. Use `n_grid` to set the resolution of the automatic grid in smooth and
+derivative sampling.
+
+To illustrate the changes, we'll fit a simple GAM that models fuel economy
+(`mpg`) as a smooth function of car weight (`wt`).
+
+```{r}
+#| label: fit-weight-model
+#| message: false
+library("mgcv")
+library("gratia")
+library("dplyr")
+
+fit <- gam(
+  mpg ~ s(wt, k = 6),
+  data = mtcars,
+  method = "REML"
+)
+```
+
+## Separate draws from evaluation points
+
+Before gratia 0.12.1, you could use the following call to draw derivatives at
+100 values of `wt`.
+
+```{r}
+#| label: old-derivative-call
+#| eval: false
+fit |>
+  derivative_samples(
+    focal = "wt",
+    n = 100,
+    n_sim = 400,
+    seed = 42
+  )
+```
+
+With the new interface, the same request looks like this.
+
+```{r}
+#| label: new-derivative-call
+deriv <- fit |>
+  derivative_samples(
+    focal = "wt",
+    n_grid = 100,
+    n_draws = 400,
+    seed = 42
+  )
+deriv
+```
+
+Each coefficient draw gives a derivative at every point on the grid. To sample
+the smooth itself at the same weights, use `smooth_samples()`. Here's how that
+call looked before 0.12.1.
+
+```{r}
+#| label: old-smooth-call
+#| eval: false
+fit |>
+  smooth_samples(
+    select = "s(wt)",
+    n = 400,
+    n_vals = 100
+  )
+```
+
+I developed these functions *ad hoc* over several years and didn't always
+choose consistent argument names.
+
+Here's how to request the same draw count and grid in 0.12.1.
+
+```{r}
+#| label: new-smooth-call
+smooth_grid <- fit |>
+  smooth_samples(
+    select = "s(wt)",
+    n_draws = 400,
+    n_grid = 100,
+    seed = 42
+  )
+smooth_grid
+```
+
+In the old calls, `n` set the number of grid points in `derivative_samples()`
+and the number of draws in `smooth_samples()`. Both calls now use
+`n_grid = 100` for the grid points and `n_draws = 400` for the draws.
+
+The default grid resolution is 200 for both functions. If your old derivative
+call relied on the default of 100, set `n_grid = 100` explicitly.
+For exact locations, pass a data frame in `data`. Fitted and response sampling
+use the fitting rows when `data` is omitted.
+
+The sampling arguments must be named. You can still pass the model (`fit`) by
+position. The old argument names now raise migration errors that point to the
+replacements below.
+
+| Old argument | Use in 0.12.1 |
+| --- | --- |
+| `n_sim` in derivative sampling, or `n` for draw counts elsewhere | `n_draws` |
+| `n` in derivative sampling, or `n_vals` in smooth sampling | `n_grid` |
+| `term` in smooth sampling | `select` |
+| `object` in derivative sampling | `model` |
+| `object` in the `add_*()` sampling helpers | `data` |
+| `freq` and `newdata` | `frequentist` and `data`, respectively |
+| `ncores` | `n_threads` for the default Gaussian sampler or `n_cores` for concurrent Metropolis–Hastings chains |
+| `n_cores` in Gaussian sampling | `n_threads` |
+
+Passing arguments that don't apply to the selected sampler now raises an
+error.
+
+## Reusing the same draws for several calculations
+
+Suppose you want draws of both the smooth effect and expected fuel economy at
+the same weights. You can use `post_draws()` to generate the coefficient draws
+once. Using the same row of the coefficient matrix for both calculations
+preserves the relationship between the two quantities within each draw.
+
+```{r}
+#| label: shared-coefficient-draws
+weights <- data.frame(wt = c(2, 3, 4))
+coef_draws <- post_draws(
+  fit,
+  n_draws = 400,
+  seed = 42
+)
+
+smooth <- fit |>
+  smooth_samples(
+    select = "s(wt)",
+    data = weights,
+    method = "user",
+    draws = coef_draws
+  )
+
+expected <- fit |>
+  fitted_samples(
+    data = weights,
+    quantity = "expectation",
+    method = "user",
+    draws = coef_draws
+  )
+```
+
+Both calls reuse the 400 draws in `coef_draws`, so we only need to set
+`n_draws` in `post_draws()`.
+
+The new `quantity` argument lets us ask for draws of *expected* fuel economy.
+By default, `fitted_samples()` now returns draws of the *distribution
+parameters* with predictors in the model. This distinction matters especially
+for location–scale–shape models, which can have predictors for several
+parameters. For simulated *observations* that include response variation, use
+`posterior_samples()`.
+
+## Run Metropolis–Hastings chains in parallel
+
+The `post_draws()` call above uses the default Gaussian sampler. `n_threads`
+controls threading in that sampler and defaults to one.
+
+With Metropolis–Hastings (MH), `chains` sets the number of separate chains,
+each with its own burn-in. `n_draws` is still the total retained across all
+chains and must be divisible by `chains`. By default, `n_cores = 1` runs the
+chains in sequence. Set `n_cores = 4` to run up to four chains at once.
+
+```{r}
+#| label: parallel-mh-chains
+mh_draws <- fit |>
+  post_draws(
+    method = "mh",
+    n_draws = 400,
+    chains = 4,
+    n_cores = 4,
+    seed = 42
+  )
+```
+
+We can reuse these coefficient draws to compute the expected response at the
+same three weights and count how many draws came from each chain.
+
+```{r}
+#| label: count-mh-draws
+fit |>
+  fitted_samples(
+    data = weights,
+    quantity = "expectation",
+    method = "user",
+    draws = mh_draws
+  ) |>
+  distinct(.chain, .draw) |>
+  count(.chain, name = "n_draws")
+```
+
+Each draw appears once per weight. `distinct()` keeps one row per draw, so
+the count shows 100 draws in each of the four chains.
+
+Parallel MH sampling requires the {mirai} package 📦. For a small model like
+this one, starting the workers can take longer than running the chains in
+sequence. With the same seed and MH backend, running the chains in sequence
+or in parallel gives the same retained draws.
+
+gratia's [sampling migration guide](https://gavinsimpson.github.io/gratia/articles/sampling-migration.html)
+has more examples, including how to update likelihood, LOO, and predictive
+check calls.
