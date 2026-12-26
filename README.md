@@ -6,11 +6,12 @@ The site uses the Bootstrap bundle that ships with Quarto.
 
 ## Render locally
 
-Install Quarto and R, then install `renv` once if necessary. On a new
-checkout, or after updating `renv.lock`, restore the R environment once:
+Install Quarto and R. Previews and builds use your usual R library. The
+packages needed to render and check the site are listed in `DESCRIPTION`.
+If you use pak, you can install them from the project root with
 
 ```sh
-Rscript -e 'renv::restore()'
+Rscript -e 'pak::local_install_deps()'
 ```
 
 Build once, then validate the result once:
@@ -44,11 +45,8 @@ bibliographies. A focused build refuses to proceed if archive membership
 changes, the rendered site is incomplete, or Quarto's listing dependency cache
 is missing or stale. A full build initializes that ignored `.quarto/` cache.
 
-The project uses `renv`'s explicit dependency mode: add packages needed by new
-executable examples to `DESCRIPTION`, then update `renv.lock` with
-`renv::snapshot()`. Installing or recording a package without declaring it can
-produce the repeated out-of-sync startup note. Use `renv::status()` to diagnose
-environment changes; routine builds do not run `renv::restore()` again.
+Add any packages needed by new executable examples to `Imports` in
+`DESCRIPTION`.
 
 When changing the build tooling, `Rscript tests/test-render-site.R` exercises
 full and focused renders on a small temporary site, including executable R,

@@ -559,8 +559,8 @@ publication_sort_order <- function(entries, metadata) {
 }
 
 generate_publication_thumbnails <- function(registry, cache, directory, root = ".") {
-  if (!requireNamespace("pdftools", quietly = TRUE)) stop("Install the locked pdftools package to generate publication thumbnails.")
-  if (!requireNamespace("magick", quietly = TRUE)) stop("Install the locked magick package to generate publication thumbnails.")
+  if (!requireNamespace("pdftools", quietly = TRUE)) stop("Install the pdftools package to generate publication thumbnails.")
+  if (!requireNamespace("magick", quietly = TRUE)) stop("Install the magick package to generate publication thumbnails.")
   dir.create(directory, recursive = TRUE, showWarnings = FALSE)
 
   ids <- vapply(registry$entries, function(entry) entry$id, character(1))

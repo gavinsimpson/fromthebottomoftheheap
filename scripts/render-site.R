@@ -1,9 +1,6 @@
 #!/usr/bin/env Rscript
 
 options(warn = 2)
-# renv checked the environment during this R session's startup; Quarto's R
-# subprocesses can use it without repeating the same consistency check.
-Sys.setenv(RENV_CONFIG_SYNCHRONIZED_CHECK = "false")
 arguments <- commandArgs(trailingOnly = TRUE)
 if (length(arguments) > 1L) stop("Usage: Rscript scripts/render-site.R [path/to/post/index.qmd]")
 source("scripts/posts.R")

@@ -1,11 +1,7 @@
 #!/usr/bin/env Rscript
 
-# Validate the already-rendered site. This command never renders or restores
-# packages; run renv::restore() explicitly after changing the environment.
+# Validate the already-rendered site, running each test in its own R session.
 options(warn = 2)
-# The parent R session has already performed renv's startup consistency check.
-# Keep each test's mocks and globals isolated without repeating that check.
-Sys.setenv(RENV_CONFIG_SYNCHRONIZED_CHECK = "false")
 for (path in c(
   "tests/test-posts.R",
   "tests/test-feeds.R",
